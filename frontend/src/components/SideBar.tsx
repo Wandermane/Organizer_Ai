@@ -1,4 +1,4 @@
-import { Menu } from 'lucide-react';
+import { LogOut, Menu } from 'lucide-react';
 
 type Props = {
   open: boolean;
@@ -25,23 +25,31 @@ export default function SideBar({ open, onClose }: Props) {
           transition-transform duration-300 motion-reduce:transition-none
           ${open ? 'translate-x-0' : '-translate-x-full'}
           md:static md:w-1/6 md:translate-x-0
+          flex flex-col justify-between
         `}
       >
-        <span className="text-2xl font-semibold text-[#704de3]">Task Manager</span>
-        <div className="mt-10 flex justify-start">
-          <a
-            href="/"
-            aria-current="page"
-            className="
-              group flex w-full items-center gap-3 rounded-xl px-3 py-2.5
-              font-medium text-black/85 text-base
-              transition-all duration-200
-            "
-          >
-            <Menu size={18} />
-            <span>Tasks</span>
-          </a>
+        <div>
+          <span className="text-2xl font-semibold text-[#704de3]">Task Manager</span>
+          <div className="mt-10 flex justify-start">
+            <a
+              href="/"
+              aria-current="page"
+              className="
+                group flex w-full items-center gap-3 rounded-xl px-3 py-2.5
+                font-medium text-black/85 text-base
+                transition-all duration-200
+              "
+            >
+              <Menu size={18} />
+              <span>Tasks</span>
+            </a>
+          </div>
         </div>
+
+        <a href="/login" className="flex items-center gap-5 text-black/85 text-base">
+          <LogOut size={18} />
+          <span>Logout</span>
+        </a>
       </aside>
     </>
   );
