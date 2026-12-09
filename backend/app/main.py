@@ -2,15 +2,22 @@
 from fastapi import FastAPI, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from typing import List, Optional
-from . import models, schemas, crud
 from .database import engine, get_db
 from . import models, schemas, crud, ai_service
-
+from fastapi.middleware.cors import CORSMiddleware
 
 # Создаст таблицы, если БД пустая; если таблицы уже развернуты из дампа — просто подключится к ним
 models.Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="Organizer AI API")
+# Добавление CORS, чтобы браузер не блокировал запрос политики безопасности
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # На этапе разработки разрешаем запросы с любых портов фронтенда
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 @app.post("/users/", response_model=schemas.UserResponse, status_code=status.HTTP_201_CREATED)
 def create_user(user: schemas.UserCreate, db: Session = Depends(get_db)):
@@ -80,12 +87,6 @@ def read_task(task_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Задача не найдена")
     return db_task
 
-@app.patch("/tasks/{task_id}", response_model=schemas.TaskResponse, tags=["Tasks"])
-def update_task(task_id: int, task_update: schemas.TaskUpdate, db: Session = Depends(get_db)):
-    db_task = crud.update_task(db, task_id=task_id, task_update=task_update)
-    if db_task is None:
-        raise HTTPException(status_code=404, detail="Задача не найдена")
-    return db_task
 
 @app.delete("/tasks/{task_id}", status_code=status.HTTP_204_NO_CONTENT, tags=["Tasks"])
 def delete_task(task_id: int, db: Session = Depends(get_db)):
@@ -112,3 +113,33 @@ def create_task_with_ai(request: schemas.AITaskRequest, db: Session = Depends(ge
         raise HTTPException(status_code=502, detail=f"Ошибка локальной модели Ollama: {str(e)}")
 
     return crud.create_task_from_ai(db=db, user_id=request.user_id, parsed=parsed_data)
+
+
+# 9.12.2026, 3) Добавление архива задач конкретного пользователя
+# получение истории выполненных задач и обновленный PATCH /tasks/{task_id}
+@app.patch("/tasks/{task_id}", response_model=schemas.TaskResponse, tags=["Tasks"])
+def update_task(
+    task_id: int,
+    task_update: schemas.TaskUpdate,
+    completed_by_user_id: Optional[int] = None,
+    db: Session = Depends(get_db)
+):
+    db_task = crud.update_task(
+        db,
+        task_id=task_id,
+        task_update=task_update,
+        completed_by_user_id=completed_by_user_id
+    )
+    if db_task is None:
+        raise HTTPException(status_code=404, detail="Задача не найдена")
+    return db_task
+
+# получить историю
+@app.get("/task-history/", response_model=List[schemas.TaskHistoryResponse], tags=["Task History"])
+def read_task_history(
+    user_id: Optional[int] = None,
+    skip: int = 0,
+    limit: int = 100,
+    db: Session = Depends(get_db)
+):
+    return crud.get_task_history(db, user_id=user_id, skip=skip, limit=limit)

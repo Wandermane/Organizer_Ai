@@ -94,3 +94,17 @@ class ParsedTaskAI(BaseModel):
     category_name: str = Field(..., description="Категория задачи (выбери из существующих или напиши новую, например 'Учеба')")
     category_group_name: str = Field(..., description="Группа категорий (например: 'Учеба', 'Работа', 'Быт')")
     priority: PriorityType = Field("Средний", description="Приоритет: Низкий, Средний или Высокий")
+
+
+# 9.12.2026, 3) Добавление архива задач конкретного пользователя
+# схема для вывода истории выполненных задач на фронтенд
+class TaskHistoryResponse(BaseModel):
+    history_id: int
+    task_id: int
+    user_id: Optional[int]
+    added_at: datetime
+    task: Optional[TaskResponse] = None
+
+    class Config:
+        from_attributes = True
+

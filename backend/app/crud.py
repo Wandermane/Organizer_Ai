@@ -170,3 +170,55 @@ def create_task_from_ai(db: Session, user_id: int, parsed: schemas.ParsedTaskAI)
     db.commit()
     db.refresh(db_task)
     return get_task(db, db_task.task_id)
+
+
+# 9.12.2026, 3) Добавление архива задач конкретного пользователя
+# Автоматическая запись в историю и фильтрация активных задач
+def get_tasks(
+    db: Session,
+    user_id: Optional[int] = None,
+    status: Optional[str] = None,
+    include_completed: bool = False,
+    skip: int = 0,
+    limit: int = 100
+):
+    query = db.query(models.Task).options(joinedload(models.Task.category))
+    if user_id is not None:
+        query = query.filter(models.Task.user_id == user_id)
+    if status is not None:
+        query = query.filter(models.Task.status == status)
+    elif not include_completed:
+        # По умолчанию возвращаем только активные задачи
+        query = query.filter(models.Task.status != "Завершена")
+    return query.order_by(models.Task.created_at.desc()).offset(skip).limit(limit).all()
+
+def update_task(db: Session, task_id: int, task_update: schemas.TaskUpdate, completed_by_user_id: Optional[int] = None):
+    db_task = get_task(db, task_id)
+    if not db_task:
+        return None
+
+    old_status = db_task.status
+    update_data = task_update.model_dump(exclude_unset=True)
+    
+    for key, value in update_data.items():
+        setattr(db_task, key, value)
+
+    # Если задача только что перешла в статус "Завершена" — пишем в task_history
+    if old_status != "Завершена" and db_task.status == "Завершена":
+        history_entry = models.TaskHistory(
+            task_id=db_task.task_id,
+            user_id=completed_by_user_id or db_task.user_id
+        )
+        db.add(history_entry)
+
+    db.commit()
+    db.refresh(db_task)
+    return get_task(db, task_id)
+
+def get_task_history(db: Session, user_id: Optional[int] = None, skip: int = 0, limit: int = 100):
+    query = db.query(models.TaskHistory).options(
+        joinedload(models.TaskHistory.task).joinedload(models.Task.category)
+    )
+    if user_id is not None:
+        query = query.filter(models.TaskHistory.user_id == user_id)
+    return query.order_by(models.TaskHistory.added_at.desc()).offset(skip).limit(limit).all()

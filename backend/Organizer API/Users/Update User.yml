@@ -1,14 +1,18 @@
 info:
-  name: Delete User
+  name: Update User
   type: http
-  seq: 4
+  seq: 1
 
 http:
-  method: DELETE
+  method: PATCH
   url: "{{BASE_URL}}/users/4"
   body:
     type: json
-    data: ""
+    data: |
+      {
+        "first_name": "Алексей",
+        "role": "moderator"
+      }
   auth: inherit
 
 settings:

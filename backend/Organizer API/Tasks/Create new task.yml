@@ -1,0 +1,27 @@
+info:
+  name: Create new task
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{BASE_URL}}/tasks/"
+  body:
+    type: json
+    data: |
+      {
+        "user_id": 2,
+        "task_title": "Подготовиться к экзамену по физике",
+        "task_description": "Повторить разделы механики и термодинамики",
+        "ended_at": "2026-12-11T18:00:00Z",
+        "category_id": 4,
+        "priority": "Высокий",
+        "status": "Запланирована"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

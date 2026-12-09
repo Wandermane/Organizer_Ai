@@ -1,18 +1,14 @@
 info:
-  name: Update User
+  name: Done Task
   type: http
-  seq: 3
+  seq: 1
 
 http:
   method: PATCH
-  url: "{{BASE_URL}}/users/4"
+  url: "{{BASE_URL}}/tasks/7"
   body:
     type: json
-    data: |
-      {
-        "first_name": "Алексей",
-        "role": "moderator"
-      }
+    data: '{"status": "Завершена"}'
   auth: inherit
 
 settings:

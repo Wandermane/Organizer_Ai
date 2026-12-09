@@ -76,3 +76,16 @@ class Task(Base):
     )
 
     category = relationship("Category", back_populates="tasks")
+
+
+# 9.12.2026, 3) Добавление архива задач конкретного пользователя
+class TaskHistory(Base):
+    __tablename__ = "task_history"
+
+    history_id = Column(Integer, primary_key=True, index=True)
+    task_id = Column(Integer, ForeignKey("tasks.task_id", onupdate="CASCADE", ondelete="CASCADE"), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.user_id", onupdate="CASCADE", ondelete="SET NULL"), nullable=True)
+    added_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    task = relationship("Task")
+    user = relationship("User")
