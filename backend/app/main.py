@@ -3,8 +3,10 @@ from fastapi import FastAPI, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from .database import engine, get_db
-from . import models, schemas, crud, ai_service
+from . import models, schemas, crud, ai_service, auth
 from fastapi.middleware.cors import CORSMiddleware
+
+from fastapi.security import OAuth2PasswordRequestForm
 
 # Создаст таблицы, если БД пустая; если таблицы уже развернуты из дампа — просто подключится к ним
 models.Base.metadata.create_all(bind=engine)
@@ -184,8 +186,7 @@ def send_chat_message(chat_id: int, message: schemas.MessageCreate, db: Session 
 
 # 9.12.2026, 5) JWT-авторизация
 # Эндпоинты авторизации
-from fastapi.security import OAuth2PasswordRequestForm
-from . import models, schemas, crud, ai_service, auth
+
 
 # --- Эндпоинты авторизации ---
 @app.post("/auth/login", response_model=schemas.TokenResponse, tags=["Auth"])
