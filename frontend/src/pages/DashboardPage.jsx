@@ -11,11 +11,13 @@ import {
   Loader2,
   Calendar,
   MessageSquare,
+  Tag,
 } from 'lucide-react';
 import { api, authStorage } from '../api/client';
 import TaskCard from '../components/TaskCard';
 import TaskModal from '../components/TaskModal';
 import ChatSection from '../components/ChatSection';
+import CategoriesSection from '../components/CategoriesSection';
 
 const COLUMNS = [
   { id: 'Запланирована', title: 'New' },
@@ -31,13 +33,17 @@ export default function DashboardPage() {
   const [tasks, setTasks] = useState([]);
   const [archivedTasks, setArchivedTasks] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [categoryGroups, setCategoryGroups] = useState([]);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('ALL');
-  const [activeTab, setActiveTab] = useState('tasks'); // 'tasks' | 'inactive' | 'archive' | 'chat'
+  const [activeTab, setActiveTab] = useState('tasks'); // 'tasks' | 'inactive' | 'archive' | 'categories' | 'chat'
 
+  // Состояние ИИ-строки
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
 
+  // Состояние модального окна
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
 
@@ -52,14 +58,16 @@ export default function DashboardPage() {
   const fetchData = async () => {
     if (!user) return;
     try {
-      const [tasksRes, historyRes, catsRes] = await Promise.all([
+      const [tasksRes, historyRes, catsRes, groupsRes] = await Promise.all([
         api.get('/tasks/', { params: { user_id: user.user_id } }),
         api.get('/task-history/', { params: { user_id: user.user_id } }),
-        api.get('/categories/'),
+        api.get('/categories/', { params: { user_id: user.user_id } }),
+        api.get('/category-groups/', { params: { user_id: user.user_id } }),
       ]);
       setTasks(tasksRes.data);
       setArchivedTasks(historyRes.data);
       setCategories(catsRes.data);
+      setCategoryGroups(groupsRes.data);
     } catch (err) {
       console.error('Ошибка загрузки данных:', err);
     }
@@ -75,6 +83,7 @@ export default function DashboardPage() {
     }
   };
 
+  // Отправка фразы в локальный ИИ-агент по нажатию Enter
   const handleAiSubmit = async (e) => {
     e.preventDefault();
     if (!aiPrompt.trim() || aiLoading) return;
@@ -93,6 +102,7 @@ export default function DashboardPage() {
     }
   };
 
+  // Drag & Drop между колонками
   const handleDragStart = (e, task) => {
     e.dataTransfer.setData('taskId', task.task_id.toString());
   };
@@ -103,6 +113,7 @@ export default function DashboardPage() {
     const task = tasks.find((t) => t.task_id === taskId);
     if (!task || task.status === newStatus) return;
 
+    // Оптимистичное обновление интерфейса
     setTasks((prev) =>
       prev.map((t) => (t.task_id === taskId ? { ...t, status: newStatus } : t))
     );
@@ -121,6 +132,7 @@ export default function DashboardPage() {
     navigate('/login');
   };
 
+  // Фильтрация активных задач
   const filteredTasks = tasks.filter((task) => {
     const matchesSearch =
       task.task_title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -130,6 +142,7 @@ export default function DashboardPage() {
     return matchesSearch && matchesPriority;
   });
 
+  // Фильтрация архивных задач
   const filteredArchive = archivedTasks.filter((entry) => {
     if (!entry.task) return false;
     const matchesSearch =
@@ -150,6 +163,7 @@ export default function DashboardPage() {
       {/* Левый сайдбар */}
       <aside className="w-56 bg-white border-r border-gray-200 flex flex-col justify-between p-6 shrink-0">
         <div>
+          {/* Логотип */}
           <div className="flex items-center gap-3 mb-10">
             <img src="/logo.png" alt="Logo" className="w-9 h-9 object-contain" />
             <div className="leading-tight font-semibold text-[#6B5CE7] text-base">
@@ -158,6 +172,7 @@ export default function DashboardPage() {
             </div>
           </div>
 
+          {/* Навигация */}
           <nav className="space-y-3">
             <button
               onClick={() => setActiveTab('tasks')}
@@ -183,7 +198,6 @@ export default function DashboardPage() {
               <span>Inactive</span>
             </button>
 
-            {/* Вкладка Архив */}
             <button
               onClick={() => setActiveTab('archive')}
               className={`w-full flex items-center justify-between text-sm font-medium py-1.5 transition cursor-pointer ${
@@ -203,7 +217,18 @@ export default function DashboardPage() {
               )}
             </button>
 
-            {/* Вкладка Chat */}
+            <button
+              onClick={() => setActiveTab('categories')}
+              className={`w-full flex items-center gap-2.5 text-sm font-medium py-1.5 transition cursor-pointer ${
+                activeTab === 'categories'
+                  ? 'text-[#5B3AC9]'
+                  : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              <Tag className="w-4 h-4" />
+              <span>Categories</span>
+            </button>
+
             <button
               onClick={() => setActiveTab('chat')}
               className={`w-full flex items-center gap-2.5 text-sm font-medium py-1.5 transition cursor-pointer ${
@@ -218,6 +243,7 @@ export default function DashboardPage() {
           </nav>
         </div>
 
+        {/* Выход */}
         <button
           onClick={handleLogout}
           className="flex items-center gap-2 text-sm font-medium text-gray-700 hover:text-red-600 transition cursor-pointer"
@@ -229,13 +255,20 @@ export default function DashboardPage() {
 
       {/* Основная область */}
       <main className="flex-1 p-6 md:p-8 overflow-x-auto">
-        {/* Если открыт чат — показываем только компонент чата */}
         {activeTab === 'chat' ? (
           <ChatSection currentUser={user} />
+        ) : activeTab === 'categories' ? (
+          <CategoriesSection
+            currentUser={user}
+            categories={categories}
+            groups={categoryGroups}
+            onUpdated={fetchData}
+          />
         ) : (
           <>
-            {/* Верхняя панель управления задачами */}
+            {/* Верхняя панель управления */}
             <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
+              {/* Поиск по задачам */}
               <div className="relative w-52">
                 <Search className="w-3.5 h-3.5 text-gray-400 absolute left-1 top-1/2 -translate-y-1/2" />
                 <input
@@ -247,6 +280,7 @@ export default function DashboardPage() {
                 />
               </div>
 
+              {/* Главная ИИ-строка ввода задачи */}
               <form onSubmit={handleAiSubmit} className="flex-1 max-w-md">
                 <div className="relative">
                   {aiLoading ? (
@@ -269,6 +303,7 @@ export default function DashboardPage() {
                 </div>
               </form>
 
+              {/* Фильтр приоритета и кнопка + Add New */}
               <div className="flex items-center gap-3">
                 <select
                   value={priorityFilter}

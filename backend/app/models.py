@@ -34,11 +34,14 @@ class User(Base):
 
     group = relationship("Group", back_populates="users")
 
+
 # 9.12.2026, 1) создание задач и категорий
+# 10.12.2026, 6) Категории и их группы (обновлено с user_id)
 class CategoryGroup(Base):
     __tablename__ = "category_groups"
 
     category_group_id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.user_id", onupdate="CASCADE", ondelete="CASCADE"), nullable=True)
     name = Column(String(100), nullable=False)
 
     categories = relationship("Category", back_populates="category_group")
@@ -47,6 +50,7 @@ class Category(Base):
     __tablename__ = "categories"
 
     category_id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.user_id", onupdate="CASCADE", ondelete="CASCADE"), nullable=True)
     name = Column(String(100), nullable=False)
     category_group_id = Column(
         Integer,
@@ -89,7 +93,6 @@ class TaskHistory(Base):
 
     task = relationship("Task")
     user = relationship("User")
-
 
 
 # 9.12.2026, 4) Чаты и сообщения

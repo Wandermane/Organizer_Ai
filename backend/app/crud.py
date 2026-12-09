@@ -7,19 +7,24 @@ from datetime import datetime
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
+
 def get_password_hash(password: str) -> str:
     return pwd_context.hash(password)
 
+
 def get_user(db: Session, user_id: int):
     return db.query(models.User).filter(models.User.user_id == user_id).first()
+
 
 def get_user_by_email_or_login(db: Session, email: str, login: str):
     return db.query(models.User).filter(
         (models.User.email == email) | (models.User.login == login)
     ).first()
 
+
 def get_users(db: Session, skip: int = 0, limit: int = 100):
     return db.query(models.User).offset(skip).limit(limit).all()
+
 
 def create_user(db: Session, user: schemas.UserCreate):
     hashed_password = get_password_hash(user.password)
@@ -38,21 +43,23 @@ def create_user(db: Session, user: schemas.UserCreate):
     db.refresh(db_user)
     return db_user
 
+
 def update_user(db: Session, user_id: int, user_update: schemas.UserUpdate):
     db_user = get_user(db, user_id)
     if not db_user:
         return None
-    
+
     update_data = user_update.model_dump(exclude_unset=True)
     if "password" in update_data:
         update_data["password_hash"] = get_password_hash(update_data.pop("password"))
-        
+
     for key, value in update_data.items():
         setattr(db_user, key, value)
-        
+
     db.commit()
     db.refresh(db_user)
     return db_user
+
 
 def delete_user(db: Session, user_id: int):
     db_user = get_user(db, user_id)
@@ -64,16 +71,62 @@ def delete_user(db: Session, user_id: int):
 
 
 # 9.12.2026, 1) создание задач и категорий
-# --- CRUD Категорий ---
-def get_categories(db: Session):
-    return db.query(models.Category).all()
+# --- CRUD Групп категорий и Категорий (с привязкой к пользователю) ---
+def get_category_groups(db: Session, user_id: int):
+    return db.query(models.CategoryGroup).filter(models.CategoryGroup.user_id == user_id).all()
+
+
+def create_category_group(db: Session, group: schemas.CategoryGroupCreate):
+    db_group = models.CategoryGroup(**group.model_dump())
+    db.add(db_group)
+    db.commit()
+    db.refresh(db_group)
+    return db_group
+
+
+def delete_category_group(db: Session, group_id: int):
+    db_group = db.query(models.CategoryGroup).filter(
+        models.CategoryGroup.category_group_id == group_id
+    ).first()
+    if not db_group:
+        return False
+    db.delete(db_group)
+    db.commit()
+    return True
+
+
+def get_categories(db: Session, user_id: int):
+    return (
+        db.query(models.Category)
+        .options(joinedload(models.Category.category_group))
+        .filter(models.Category.user_id == user_id)
+        .all()
+    )
+
 
 def create_category(db: Session, category: schemas.CategoryCreate):
     db_category = models.Category(**category.model_dump())
     db.add(db_category)
     db.commit()
     db.refresh(db_category)
-    return db_category
+    return (
+        db.query(models.Category)
+        .options(joinedload(models.Category.category_group))
+        .filter(models.Category.category_id == db_category.category_id)
+        .first()
+    )
+
+
+def delete_category(db: Session, category_id: int):
+    db_cat = db.query(models.Category).filter(
+        models.Category.category_id == category_id
+    ).first()
+    if not db_cat:
+        return False
+    db.delete(db_cat)
+    db.commit()
+    return True
+
 
 # --- CRUD Задач ---
 def get_task(db: Session, task_id: int):
@@ -84,13 +137,14 @@ def get_task(db: Session, task_id: int):
         .first()
     )
 
+
 def get_tasks(
     db: Session,
     user_id: Optional[int] = None,
     status: Optional[str] = None,
     include_completed: bool = False,
     skip: int = 0,
-    limit: int = 100
+    limit: int = 100,
 ):
     query = db.query(models.Task).options(joinedload(models.Task.category))
     if user_id is not None:
@@ -102,6 +156,7 @@ def get_tasks(
         query = query.filter(models.Task.status != "Завершена")
     return query.order_by(models.Task.created_at.desc()).offset(skip).limit(limit).all()
 
+
 def create_task(db: Session, task: schemas.TaskCreate):
     db_task = models.Task(**task.model_dump())
     db.add(db_task)
@@ -109,14 +164,20 @@ def create_task(db: Session, task: schemas.TaskCreate):
     db.refresh(db_task)
     return get_task(db, db_task.task_id)
 
-def update_task(db: Session, task_id: int, task_update: schemas.TaskUpdate, completed_by_user_id: Optional[int] = None):
+
+def update_task(
+    db: Session,
+    task_id: int,
+    task_update: schemas.TaskUpdate,
+    completed_by_user_id: Optional[int] = None,
+):
     db_task = get_task(db, task_id)
     if not db_task:
         return None
 
     old_status = db_task.status
     update_data = task_update.model_dump(exclude_unset=True)
-    
+
     for key, value in update_data.items():
         setattr(db_task, key, value)
 
@@ -124,17 +185,20 @@ def update_task(db: Session, task_id: int, task_update: schemas.TaskUpdate, comp
     if old_status != "Завершена" and db_task.status == "Завершена":
         history_entry = models.TaskHistory(
             task_id=db_task.task_id,
-            user_id=completed_by_user_id or db_task.user_id
+            user_id=completed_by_user_id or db_task.user_id,
         )
         db.add(history_entry)
 
     # 2. Вернули из "Завершена" в активный статус -> удаляем из архива
     elif old_status == "Завершена" and db_task.status != "Завершена":
-        db.query(models.TaskHistory).filter(models.TaskHistory.task_id == db_task.task_id).delete()
+        db.query(models.TaskHistory).filter(
+            models.TaskHistory.task_id == db_task.task_id
+        ).delete()
 
     db.commit()
     db.refresh(db_task)
     return get_task(db, task_id)
+
 
 def delete_task(db: Session, task_id: int):
     db_task = get_task(db, task_id)
@@ -146,28 +210,57 @@ def delete_task(db: Session, task_id: int):
 
 
 # 9.12.2026, 2) Подключение ИИ-агента
-# поиск/создание категории и сохранение задачи от ИИ
-def get_all_category_names(db: Session) -> list[str]:
-    return [c[0] for c in db.query(models.Category.name).all()]
+# поиск/создание категории и сохранение задачи от ИИ для конкретного пользователя
+def get_all_category_names(db: Session, user_id: int) -> list[str]:
+    return [
+        c[0]
+        for c in db.query(models.Category.name)
+        .filter(models.Category.user_id == user_id)
+        .all()
+    ]
 
-def get_or_create_category(db: Session, category_name: str, group_name: str) -> models.Category:
-    category = db.query(models.Category).filter(models.Category.name.ilike(category_name)).first()
+
+def get_or_create_category(
+    db: Session, user_id: int, category_name: str, group_name: str
+) -> models.Category:
+    category = (
+        db.query(models.Category)
+        .filter(
+            models.Category.user_id == user_id,
+            models.Category.name.ilike(category_name),
+        )
+        .first()
+    )
     if category:
         return category
 
-    group = db.query(models.CategoryGroup).filter(models.CategoryGroup.name.ilike(group_name)).first()
+    group = (
+        db.query(models.CategoryGroup)
+        .filter(
+            models.CategoryGroup.user_id == user_id,
+            models.CategoryGroup.name.ilike(group_name),
+        )
+        .first()
+    )
     if not group:
-        group = models.CategoryGroup(name=group_name)
+        group = models.CategoryGroup(name=group_name, user_id=user_id)
         db.add(group)
         db.flush()
 
-    new_category = models.Category(name=category_name, category_group_id=group.category_group_id)
+    new_category = models.Category(
+        name=category_name,
+        category_group_id=group.category_group_id,
+        user_id=user_id,
+    )
     db.add(new_category)
     db.flush()
     return new_category
 
+
 def create_task_from_ai(db: Session, user_id: int, parsed: schemas.ParsedTaskAI) -> models.Task:
-    category = get_or_create_category(db, parsed.category_name, parsed.category_group_name)
+    category = get_or_create_category(
+        db, user_id, parsed.category_name, parsed.category_group_name
+    )
 
     ended_at_dt = None
     if parsed.ended_at:
@@ -183,7 +276,7 @@ def create_task_from_ai(db: Session, user_id: int, parsed: schemas.ParsedTaskAI)
         ended_at=ended_at_dt,
         category_id=category.category_id,
         priority=parsed.priority,
-        status="Запланирована"
+        status="Запланирована",
     )
     db.add(db_task)
     db.commit()
@@ -193,24 +286,39 @@ def create_task_from_ai(db: Session, user_id: int, parsed: schemas.ParsedTaskAI)
 
 # 9.12.2026, 3) Добавление архива задач конкретного пользователя
 # Получение истории выполненных задач
-def get_task_history(db: Session, user_id: Optional[int] = None, skip: int = 0, limit: int = 100):
+def get_task_history(
+    db: Session, user_id: Optional[int] = None, skip: int = 0, limit: int = 100
+):
     query = db.query(models.TaskHistory).options(
         joinedload(models.TaskHistory.task).joinedload(models.Task.category)
     )
     if user_id is not None:
         query = query.filter(models.TaskHistory.user_id == user_id)
-    return query.order_by(models.TaskHistory.added_at.desc()).offset(skip).limit(limit).all()
+    return (
+        query.order_by(models.TaskHistory.added_at.desc())
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
 
 
 # 9.12.2026, 4) Чаты и сообщения
-# функции для создания чатов, получения списка чатов, 
+# функции для создания чатов, получения списка чатов,
 # отправки сообщений и чтения истории переписки (сортировка от старых к новым, как в мессенджерах)
 # --- CRUD Чатов ---
 def get_chats(db: Session, skip: int = 0, limit: int = 100):
-    return db.query(models.Chat).order_by(models.Chat.date_of_create.desc()).offset(skip).limit(limit).all()
+    return (
+        db.query(models.Chat)
+        .order_by(models.Chat.date_of_create.desc())
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
+
 
 def get_chat(db: Session, chat_id: int):
     return db.query(models.Chat).filter(models.Chat.chat_id == chat_id).first()
+
 
 def create_chat(db: Session, chat: schemas.ChatCreate):
     db_chat = models.Chat(**chat.model_dump())
@@ -218,6 +326,7 @@ def create_chat(db: Session, chat: schemas.ChatCreate):
     db.commit()
     db.refresh(db_chat)
     return db_chat
+
 
 def delete_chat(db: Session, chat_id: int):
     db_chat = get_chat(db, chat_id)
@@ -240,11 +349,12 @@ def get_chat_messages(db: Session, chat_id: int, skip: int = 0, limit: int = 100
         .all()
     )
 
+
 def create_chat_message(db: Session, chat_id: int, message: schemas.MessageCreate):
     db_msg = models.ChatMessage(
         chat_id=chat_id,
         sender_id=message.sender_id,
-        message_text=message.message_text
+        message_text=message.message_text,
     )
     db.add(db_msg)
     db.commit()
@@ -261,5 +371,6 @@ def create_chat_message(db: Session, chat_id: int, message: schemas.MessageCreat
 # Поиск пользователя для входа
 def authenticate_user(db: Session, login_or_email: str):
     return db.query(models.User).filter(
-        (models.User.login == login_or_email) | (models.User.email == login_or_email)
+        (models.User.login == login_or_email)
+        | (models.User.email == login_or_email)
     ).first()

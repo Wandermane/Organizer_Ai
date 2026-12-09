@@ -164,3 +164,36 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserResponse
+
+
+
+# 10.12.2026, 6) Категории и их группы
+# --- Схемы групп категорий ---
+class CategoryGroupBase(BaseModel):
+    name: str = Field(..., max_length=100)
+
+class CategoryGroupCreate(CategoryGroupBase):
+    user_id: int
+
+class CategoryGroupResponse(CategoryGroupBase):
+    category_group_id: int
+    user_id: Optional[int] = None
+
+    class Config:
+        from_attributes = True
+
+# --- Схемы категорий ---
+class CategoryBase(BaseModel):
+    name: str = Field(..., max_length=100)
+    category_group_id: Optional[int] = None
+
+class CategoryCreate(CategoryBase):
+    user_id: int
+
+class CategoryResponse(CategoryBase):
+    category_id: int
+    user_id: Optional[int] = None
+    category_group: Optional[CategoryGroupResponse] = None
+
+    class Config:
+        from_attributes = True
