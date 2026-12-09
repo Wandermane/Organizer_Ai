@@ -19,7 +19,8 @@ irm https://ollama.com/install.ps1 | iex
 ollama run qwen2.5:1.5b
 ```
 
-Установить библиотеку для работы с нейронкой:
+Установить библиотеку для работы с нейронкой и проектом (Уже должны быть):
 ```bash
 pip install openai
+pip install pyjwt python-multipart
 ```

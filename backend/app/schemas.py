@@ -152,3 +152,15 @@ class ChatResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+# 9.12.2026, 5) JWT-авторизация
+# Схемы для токена
+class LoginRequest(BaseModel):
+    login: str  # Можно передавать как login, так и email
+    password: str
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserResponse

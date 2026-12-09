@@ -277,3 +277,11 @@ def create_chat_message(db: Session, chat_id: int, message: schemas.MessageCreat
         .filter(models.ChatMessage.message_id == db_msg.message_id)
         .first()
     )
+
+
+# 9.12.2026, 5) JWT-авторизация
+# Поиск пользователя для входа
+def authenticate_user(db: Session, login_or_email: str):
+    return db.query(models.User).filter(
+        (models.User.login == login_or_email) | (models.User.email == login_or_email)
+    ).first()

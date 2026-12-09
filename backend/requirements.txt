@@ -6,3 +6,5 @@ psycopg[binary]
 pydantic[email]
 passlib[bcrypt]
 python-dotenv
+pip install openai
+pyjwt python-multipart

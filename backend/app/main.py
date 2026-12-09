@@ -181,3 +181,39 @@ def send_chat_message(chat_id: int, message: schemas.MessageCreate, db: Session 
     if not sender:
         raise HTTPException(status_code=404, detail="Отправитель не найден")
     return crud.create_chat_message(db=db, chat_id=chat_id, message=message)
+
+# 9.12.2026, 5) JWT-авторизация
+# Эндпоинты авторизации
+from fastapi.security import OAuth2PasswordRequestForm
+from . import models, schemas, crud, ai_service, auth
+
+# --- Эндпоинты авторизации ---
+@app.post("/auth/login", response_model=schemas.TokenResponse, tags=["Auth"])
+def login_for_access_token(
+    form_data: OAuth2PasswordRequestForm = Depends(),
+    db: Session = Depends(get_db)
+):
+    user = crud.authenticate_user(db, login_or_email=form_data.username)
+    if not user or not auth.verify_password(form_data.password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Неверный логин или пароль",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    access_token = auth.create_access_token(data={"sub": str(user.user_id)})
+    return {"access_token": access_token, "token_type": "bearer", "user": user}
+
+@app.post("/auth/login/json", response_model=schemas.TokenResponse, tags=["Auth"])
+def login_json(credentials: schemas.LoginRequest, db: Session = Depends(get_db)):
+    user = crud.authenticate_user(db, login_or_email=credentials.login)
+    if not user or not auth.verify_password(credentials.password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Неверный логин или пароль",
+        )
+    access_token = auth.create_access_token(data={"sub": str(user.user_id)})
+    return {"access_token": access_token, "token_type": "bearer", "user": user}
+
+@app.get("/auth/me", response_model=schemas.UserResponse, tags=["Auth"])
+def read_users_me(current_user: models.User = Depends(auth.get_current_user)):
+    return current_user
