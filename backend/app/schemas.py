@@ -1,7 +1,7 @@
 # Pydantic, проверка запросов на сервер
 # Используются для проверки входящих JSON-данных и безопасного возврата ответа (без поля password_hash)
 from pydantic import BaseModel, EmailStr, Field
-from typing import Optional
+from typing import Optional, Literal
 from datetime import datetime
 
 class UserBase(BaseModel):
@@ -32,3 +32,65 @@ class UserResponse(UserBase):
 
     class Config:
         from_attributes = True
+
+
+# 9.12.2026, 1) создание задач и категорий
+# --- Схемы категорий ---
+class CategoryBase(BaseModel):
+    name: str = Field(..., max_length=100)
+    category_group_id: Optional[int] = None
+
+class CategoryCreate(CategoryBase):
+    pass
+
+class CategoryResponse(CategoryBase):
+    category_id: int
+
+    class Config:
+        from_attributes = True
+
+# --- Схемы задач ---
+PriorityType = Literal["Низкий", "Средний", "Высокий"]
+StatusType = Literal["Запланирована", "В работе", "Завершена", "Отменена"]
+
+class TaskBase(BaseModel):
+    task_title: str = Field(..., max_length=255)
+    task_description: Optional[str] = None
+    ended_at: Optional[datetime] = None
+    category_id: Optional[int] = None
+    priority: PriorityType = "Средний"
+    status: StatusType = "Запланирована"
+
+class TaskCreate(TaskBase):
+    user_id: int
+
+class TaskUpdate(BaseModel):
+    task_title: Optional[str] = Field(None, max_length=255)
+    task_description: Optional[str] = None
+    ended_at: Optional[datetime] = None
+    category_id: Optional[int] = None
+    priority: Optional[PriorityType] = None
+    status: Optional[StatusType] = None
+
+class TaskResponse(TaskBase):
+    task_id: int
+    user_id: int
+    created_at: datetime
+    category: Optional[CategoryResponse] = None
+
+    class Config:
+        from_attributes = True
+
+
+# 9.12.2026, 2) Подключение ИИ-агента
+class AITaskRequest(BaseModel):
+    user_id: int
+    prompt: str = Field(..., min_length=2, example="Сделать физику к пятнице")
+
+class ParsedTaskAI(BaseModel):
+    task_title: str = Field(..., description="Краткое название задачи без даты и вводных слов")
+    task_description: Optional[str] = Field(None, description="Дополнительные детали задачи, если есть")
+    ended_at: Optional[str] = Field(None, description="Дата дедлайна в формате YYYY-MM-DDTHH:MM:SS или null")
+    category_name: str = Field(..., description="Категория задачи (выбери из существующих или напиши новую, например 'Учеба')")
+    category_group_name: str = Field(..., description="Группа категорий (например: 'Учеба', 'Работа', 'Быт')")
+    priority: PriorityType = Field("Средний", description="Приоритет: Низкий, Средний или Высокий")

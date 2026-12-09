@@ -1,9 +1,11 @@
-# Точка входа в приложение, эндпоинты
+# Точка входа в приложение, ЭНДПОИНТЫ, ТАЛГАТ, БЕРИ ИХ И ДЕЛАЙ ФРОНТЕНД
 from fastapi import FastAPI, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from typing import List
+from typing import List, Optional
 from . import models, schemas, crud
 from .database import engine, get_db
+from . import models, schemas, crud, ai_service
+
 
 # Создаст таблицы, если БД пустая; если таблицы уже развернуты из дампа — просто подключится к ним
 models.Base.metadata.create_all(bind=engine)
@@ -41,3 +43,72 @@ def delete_user(user_id: int, db: Session = Depends(get_db)):
     if not success:
         raise HTTPException(status_code=404, detail="Пользователь не найден")
     return None
+
+
+# 9.12.2026, 1) создание задач и категорий
+# --- Эндпоинты категорий ---
+@app.get("/categories/", response_model=List[schemas.CategoryResponse], tags=["Categories"])
+def read_categories(db: Session = Depends(get_db)):
+    return crud.get_categories(db)
+
+@app.post("/categories/", response_model=schemas.CategoryResponse, status_code=status.HTTP_201_CREATED, tags=["Categories"])
+def create_category(category: schemas.CategoryCreate, db: Session = Depends(get_db)):
+    return crud.create_category(db=db, category=category)
+
+# --- Эндпоинты задач ---
+@app.post("/tasks/", response_model=schemas.TaskResponse, status_code=status.HTTP_201_CREATED, tags=["Tasks"])
+def create_task(task: schemas.TaskCreate, db: Session = Depends(get_db)):
+    user = crud.get_user(db, user_id=task.user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="Пользователь не найден")
+    return crud.create_task(db=db, task=task)
+
+@app.get("/tasks/", response_model=List[schemas.TaskResponse], tags=["Tasks"])
+def read_tasks(
+    user_id: Optional[int] = None,
+    status: Optional[schemas.StatusType] = None,
+    skip: int = 0,
+    limit: int = 100,
+    db: Session = Depends(get_db)
+):
+    return crud.get_tasks(db, user_id=user_id, status=status, skip=skip, limit=limit)
+
+@app.get("/tasks/{task_id}", response_model=schemas.TaskResponse, tags=["Tasks"])
+def read_task(task_id: int, db: Session = Depends(get_db)):
+    db_task = crud.get_task(db, task_id=task_id)
+    if db_task is None:
+        raise HTTPException(status_code=404, detail="Задача не найдена")
+    return db_task
+
+@app.patch("/tasks/{task_id}", response_model=schemas.TaskResponse, tags=["Tasks"])
+def update_task(task_id: int, task_update: schemas.TaskUpdate, db: Session = Depends(get_db)):
+    db_task = crud.update_task(db, task_id=task_id, task_update=task_update)
+    if db_task is None:
+        raise HTTPException(status_code=404, detail="Задача не найдена")
+    return db_task
+
+@app.delete("/tasks/{task_id}", status_code=status.HTTP_204_NO_CONTENT, tags=["Tasks"])
+def delete_task(task_id: int, db: Session = Depends(get_db)):
+    success = crud.delete_task(db, task_id=task_id)
+    if not success:
+        raise HTTPException(status_code=404, detail="Задача не найдена")
+    return None
+
+# 9.12.2026, 2) Подключение ИИ-агента
+@app.post("/tasks/ai-parse", response_model=schemas.TaskResponse, status_code=status.HTTP_201_CREATED, tags=["Tasks"])
+def create_task_with_ai(request: schemas.AITaskRequest, db: Session = Depends(get_db)):
+    user = crud.get_user(db, user_id=request.user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="Пользователь не найден")
+
+    existing_categories = crud.get_all_category_names(db)
+
+    try:
+        parsed_data = ai_service.parse_task_from_text(
+            prompt=request.prompt,
+            existing_categories=existing_categories
+        )
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Ошибка локальной модели Ollama: {str(e)}")
+
+    return crud.create_task_from_ai(db=db, user_id=request.user_id, parsed=parsed_data)

@@ -1,7 +1,9 @@
-# Логика работы проекта, хэш и назначение солей паролю
-from sqlalchemy.orm import Session
+# Проверка запросов пользователя и переедресация
+from sqlalchemy.orm import Session, joinedload
 from passlib.context import CryptContext
 from . import models, schemas
+from typing import Optional
+from datetime import datetime
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -59,3 +61,112 @@ def delete_user(db: Session, user_id: int):
     db.delete(db_user)
     db.commit()
     return True
+
+
+# 9.12.2026, 1) создание задач и категорий
+# --- CRUD Категорий ---
+def get_categories(db: Session):
+    return db.query(models.Category).all()
+
+def create_category(db: Session, category: schemas.CategoryCreate):
+    db_category = models.Category(**category.model_dump())
+    db.add(db_category)
+    db.commit()
+    db.refresh(db_category)
+    return db_category
+
+# --- CRUD Задач ---
+def get_task(db: Session, task_id: int):
+    return (
+        db.query(models.Task)
+        .options(joinedload(models.Task.category))
+        .filter(models.Task.task_id == task_id)
+        .first()
+    )
+
+def get_tasks(
+    db: Session,
+    user_id: Optional[int] = None,
+    status: Optional[str] = None,
+    skip: int = 0,
+    limit: int = 100
+):
+    query = db.query(models.Task).options(joinedload(models.Task.category))
+    if user_id is not None:
+        query = query.filter(models.Task.user_id == user_id)
+    if status is not None:
+        query = query.filter(models.Task.status == status)
+    return query.order_by(models.Task.created_at.desc()).offset(skip).limit(limit).all()
+
+def create_task(db: Session, task: schemas.TaskCreate):
+    db_task = models.Task(**task.model_dump())
+    db.add(db_task)
+    db.commit()
+    db.refresh(db_task)
+    return get_task(db, db_task.task_id)
+
+def update_task(db: Session, task_id: int, task_update: schemas.TaskUpdate):
+    db_task = get_task(db, task_id)
+    if not db_task:
+        return None
+
+    update_data = task_update.model_dump(exclude_unset=True)
+    for key, value in update_data.items():
+        setattr(db_task, key, value)
+
+    db.commit()
+    db.refresh(db_task)
+    return get_task(db, task_id)
+
+def delete_task(db: Session, task_id: int):
+    db_task = get_task(db, task_id)
+    if not db_task:
+        return False
+    db.delete(db_task)
+    db.commit()
+    return True
+
+# 9.12.2026, 2) Подключение ИИ-агента
+# поиск/создание категории и сохранение задачи от ИИ
+def get_all_category_names(db: Session) -> list[str]:
+    return [c[0] for c in db.query(models.Category.name).all()]
+
+def get_or_create_category(db: Session, category_name: str, group_name: str) -> models.Category:
+    category = db.query(models.Category).filter(models.Category.name.ilike(category_name)).first()
+    if category:
+        return category
+
+    group = db.query(models.CategoryGroup).filter(models.CategoryGroup.name.ilike(group_name)).first()
+    if not group:
+        group = models.CategoryGroup(name=group_name)
+        db.add(group)
+        db.flush()
+
+    new_category = models.Category(name=category_name, category_group_id=group.category_group_id)
+    db.add(new_category)
+    db.flush()
+    return new_category
+
+def create_task_from_ai(db: Session, user_id: int, parsed: schemas.ParsedTaskAI) -> models.Task:
+    category = get_or_create_category(db, parsed.category_name, parsed.category_group_name)
+
+    ended_at_dt = None
+    if parsed.ended_at:
+        try:
+            ended_at_dt = datetime.fromisoformat(parsed.ended_at)
+        except ValueError:
+            ended_at_dt = None
+
+    db_task = models.Task(
+        user_id=user_id,
+        task_title=parsed.task_title,
+        task_description=parsed.task_description,
+        ended_at=ended_at_dt,
+        category_id=category.category_id,
+        priority=parsed.priority,
+        status="Запланирована"
+    )
+    db.add(db_task)
+    db.commit()
+    db.refresh(db_task)
+    return get_task(db, db_task.task_id)

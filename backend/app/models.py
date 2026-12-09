@@ -1,5 +1,5 @@
 # ORM проекта, SQLAlchemy, тут модели сущностей бд (Users, Group)
-from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, CheckConstraint
+from sqlalchemy import Column, Integer, String, Text, ForeignKey, DateTime, CheckConstraint
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 from .database import Base
@@ -33,3 +33,46 @@ class User(Base):
     )
 
     group = relationship("Group", back_populates="users")
+
+# 9.12.2026, 1) создание задач и категорий
+class CategoryGroup(Base):
+    __tablename__ = "category_groups"
+
+    category_group_id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(100), nullable=False)
+
+    categories = relationship("Category", back_populates="category_group")
+
+class Category(Base):
+    __tablename__ = "categories"
+
+    category_id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(100), nullable=False)
+    category_group_id = Column(
+        Integer,
+        ForeignKey("category_groups.category_group_id", onupdate="CASCADE", ondelete="SET NULL"),
+        nullable=True
+    )
+
+    category_group = relationship("CategoryGroup", back_populates="categories")
+    tasks = relationship("Task", back_populates="category")
+
+class Task(Base):
+    __tablename__ = "tasks"
+
+    task_id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.user_id", onupdate="CASCADE", ondelete="CASCADE"), nullable=False)
+    task_title = Column(String(255), nullable=False)
+    task_description = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    ended_at = Column(DateTime(timezone=True), nullable=True)
+    category_id = Column(Integer, ForeignKey("categories.category_id", onupdate="CASCADE", ondelete="SET NULL"), nullable=True)
+    priority = Column(String(20), nullable=False)
+    status = Column(String(50), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("priority IN ('Низкий', 'Средний', 'Высокий')", name="chk_priority"),
+        CheckConstraint("status IN ('Запланирована', 'В работе', 'Завершена', 'Отменена')", name="chk_status"),
+    )
+
+    category = relationship("Category", back_populates="tasks")
