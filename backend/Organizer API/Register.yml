@@ -1,0 +1,28 @@
+info:
+  name: Register
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{BASE_URL}}/users/"
+  body:
+    type: json
+    data: |
+      {
+        "login": "student_ivan",
+        "email": "student@mail.ru",
+        "password": "secretpassword123",
+        "second_name": "Петров",
+        "first_name": "Пётр",
+        "middle_name": "Сергеевич",
+        "group_id": 2,
+        "role": "user"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
