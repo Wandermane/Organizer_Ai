@@ -108,3 +108,47 @@ class TaskHistoryResponse(BaseModel):
     class Config:
         from_attributes = True
 
+
+# 9.12.2026, 4) Чаты и сообщения
+class MessageSenderInfo(BaseModel):
+    user_id: int
+    login: str
+    first_name: str
+    second_name: str
+
+    class Config:
+        from_attributes = True
+
+
+class MessageCreate(BaseModel):
+    sender_id: int
+    message_text: str = Field(..., min_length=1)
+
+
+class MessageResponse(BaseModel):
+    message_id: int
+    chat_id: int
+    sender_id: Optional[int]
+    message_text: str
+    sent_at: datetime
+    sender: Optional[MessageSenderInfo] = None
+
+    class Config:
+        from_attributes = True
+
+
+class ChatCreate(BaseModel):
+    chat_owner_id: int
+    chat_type: str = Field(default="group", max_length=50)
+    chat_name: Optional[str] = Field(None, max_length=100)
+
+
+class ChatResponse(BaseModel):
+    chat_id: int
+    chat_owner_id: Optional[int]
+    chat_type: str
+    date_of_create: datetime
+    chat_name: Optional[str]
+
+    class Config:
+        from_attributes = True

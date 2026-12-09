@@ -89,3 +89,43 @@ class TaskHistory(Base):
 
     task = relationship("Task")
     user = relationship("User")
+
+
+
+# 9.12.2026, 4) Чаты и сообщения
+class Chat(Base):
+    __tablename__ = "chats"
+
+    chat_id = Column(Integer, primary_key=True, index=True)
+    chat_owner_id = Column(
+        Integer,
+        ForeignKey("users.user_id", onupdate="CASCADE", ondelete="SET NULL"),
+        nullable=True
+    )
+    chat_type = Column(String(50), nullable=False)
+    date_of_create = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    chat_name = Column(String(100), nullable=True)
+
+    owner = relationship("User")
+    messages = relationship("ChatMessage", back_populates="chat", cascade="all, delete-orphan")
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+
+    message_id = Column(Integer, primary_key=True, index=True)
+    chat_id = Column(
+        Integer,
+        ForeignKey("chats.chat_id", onupdate="CASCADE", ondelete="CASCADE"),
+        nullable=False
+    )
+    sender_id = Column(
+        Integer,
+        ForeignKey("users.user_id", onupdate="CASCADE", ondelete="SET NULL"),
+        nullable=True
+    )
+    message_text = Column(Text, nullable=False)
+    sent_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    chat = relationship("Chat", back_populates="messages")
+    sender = relationship("User")

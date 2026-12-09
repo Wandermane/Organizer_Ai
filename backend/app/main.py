@@ -143,3 +143,41 @@ def read_task_history(
     db: Session = Depends(get_db)
 ):
     return crud.get_task_history(db, user_id=user_id, skip=skip, limit=limit)
+
+
+# 9.12.2026, 4) Чаты и сообщения
+# --- Эндпоинты чатов и сообщений ---
+@app.get("/chats/", response_model=List[schemas.ChatResponse], tags=["Chats"])
+def read_chats(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
+    return crud.get_chats(db, skip=skip, limit=limit)
+
+@app.post("/chats/", response_model=schemas.ChatResponse, status_code=status.HTTP_201_CREATED, tags=["Chats"])
+def create_chat(chat: schemas.ChatCreate, db: Session = Depends(get_db)):
+    owner = crud.get_user(db, user_id=chat.chat_owner_id)
+    if not owner:
+        raise HTTPException(status_code=404, detail="Пользователь-создатель не найден")
+    return crud.create_chat(db=db, chat=chat)
+
+@app.delete("/chats/{chat_id}", status_code=status.HTTP_204_NO_CONTENT, tags=["Chats"])
+def delete_chat(chat_id: int, db: Session = Depends(get_db)):
+    success = crud.delete_chat(db, chat_id=chat_id)
+    if not success:
+        raise HTTPException(status_code=404, detail="Чат не найден")
+    return None
+
+@app.get("/chats/{chat_id}/messages", response_model=List[schemas.MessageResponse], tags=["Chats"])
+def read_chat_messages(chat_id: int, skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
+    chat = crud.get_chat(db, chat_id=chat_id)
+    if not chat:
+        raise HTTPException(status_code=404, detail="Чат не найден")
+    return crud.get_chat_messages(db, chat_id=chat_id, skip=skip, limit=limit)
+
+@app.post("/chats/{chat_id}/messages", response_model=schemas.MessageResponse, status_code=status.HTTP_201_CREATED, tags=["Chats"])
+def send_chat_message(chat_id: int, message: schemas.MessageCreate, db: Session = Depends(get_db)):
+    chat = crud.get_chat(db, chat_id=chat_id)
+    if not chat:
+        raise HTTPException(status_code=404, detail="Чат не найден")
+    sender = crud.get_user(db, user_id=message.sender_id)
+    if not sender:
+        raise HTTPException(status_code=404, detail="Отправитель не найден")
+    return crud.create_chat_message(db=db, chat_id=chat_id, message=message)

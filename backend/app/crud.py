@@ -1,4 +1,4 @@
-# Проверка запросов пользователя и переедресация
+# Проверка запросов пользователя и переадресация
 from sqlalchemy.orm import Session, joinedload
 from passlib.context import CryptContext
 from . import models, schemas
@@ -222,3 +222,58 @@ def get_task_history(db: Session, user_id: Optional[int] = None, skip: int = 0, 
     if user_id is not None:
         query = query.filter(models.TaskHistory.user_id == user_id)
     return query.order_by(models.TaskHistory.added_at.desc()).offset(skip).limit(limit).all()
+
+
+# 9.12.2026, 4) Чаты и сообщения
+#  функции для создания чатов, получения списка чатов, 
+#  отправки сообщений и чтения истории переписки (сортировка от старых к новым, как в мессенджерах)
+# --- CRUD Чатов ---
+def get_chats(db: Session, skip: int = 0, limit: int = 100):
+    return db.query(models.Chat).order_by(models.Chat.date_of_create.desc()).offset(skip).limit(limit).all()
+
+def get_chat(db: Session, chat_id: int):
+    return db.query(models.Chat).filter(models.Chat.chat_id == chat_id).first()
+
+def create_chat(db: Session, chat: schemas.ChatCreate):
+    db_chat = models.Chat(**chat.model_dump())
+    db.add(db_chat)
+    db.commit()
+    db.refresh(db_chat)
+    return db_chat
+
+def delete_chat(db: Session, chat_id: int):
+    db_chat = get_chat(db, chat_id)
+    if not db_chat:
+        return False
+    db.delete(db_chat)
+    db.commit()
+    return True
+
+
+# --- CRUD Сообщений ---
+def get_chat_messages(db: Session, chat_id: int, skip: int = 0, limit: int = 100):
+    return (
+        db.query(models.ChatMessage)
+        .options(joinedload(models.ChatMessage.sender))
+        .filter(models.ChatMessage.chat_id == chat_id)
+        .order_by(models.ChatMessage.sent_at.asc())
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
+
+def create_chat_message(db: Session, chat_id: int, message: schemas.MessageCreate):
+    db_msg = models.ChatMessage(
+        chat_id=chat_id,
+        sender_id=message.sender_id,
+        message_text=message.message_text
+    )
+    db.add(db_msg)
+    db.commit()
+    db.refresh(db_msg)
+    return (
+        db.query(models.ChatMessage)
+        .options(joinedload(models.ChatMessage.sender))
+        .filter(models.ChatMessage.message_id == db_msg.message_id)
+        .first()
+    )
