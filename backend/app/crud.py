@@ -502,3 +502,39 @@ def get_user_stats(db: Session, user_id: int) -> dict:
         "created_by_day": created_by_day,
         "overdue_count": overdue_count,
     }
+
+
+# 10.12.2026, 8) Управление расписанием
+from datetime import datetime, timedelta, timezone
+
+def get_schedule(db: Session, user_id: int) -> dict:
+    now = datetime.now(timezone.utc)
+    today_end = now.replace(hour=23, minute=59, second=59, microsecond=999999)
+    week_end = today_end + timedelta(days=7)
+
+    base_query = db.query(models.Task).options(joinedload(models.Task.category)).filter(
+        models.Task.user_id == user_id,
+        models.Task.status.notin_(["Завершена", "Отменена"]),
+        models.Task.ended_at.isnot(None) # Берем только задачи со сроком
+    )
+
+    # 1. Просроченные (дедлайн до сейчас)
+    overdue = base_query.filter(models.Task.ended_at < now).order_by(models.Task.ended_at.asc()).all()
+
+    # 2. На сегодня (от сейчас до конца дня)
+    today = base_query.filter(
+        models.Task.ended_at >= now,
+        models.Task.ended_at <= today_end
+    ).order_by(models.Task.ended_at.asc()).all()
+
+    # 3. На этой неделе (от завтра до +7 дней)
+    this_week = base_query.filter(
+        models.Task.ended_at > today_end,
+        models.Task.ended_at <= week_end
+    ).order_by(models.Task.ended_at.asc()).all()
+
+    return {
+        "overdue": overdue,
+        "today": today,
+        "this_week": this_week
+    }

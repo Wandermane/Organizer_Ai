@@ -12,14 +12,16 @@ import {
   Calendar, 
   MessageSquare, 
   Tag,
-  BarChart3 // <-- Перенес сюда, чтобы не дублировать импорты
+  BarChart3,
+  CalendarClock
 } from 'lucide-react';
 import { api, authStorage } from '../api/client';
 import TaskCard from '../components/TaskCard';
 import TaskModal from '../components/TaskModal';
 import ChatSection from '../components/ChatSection';
 import CategoriesSection from '../components/CategoriesSection';
-import StatsSection from '../components/StatsSection'; // <-- Импорт статистики
+import StatsSection from '../components/StatsSection';
+import ScheduleSection from '../components/ScheduleSection';
 
 const COLUMNS = [
   { id: 'Запланирована', title: 'New' },
@@ -39,7 +41,7 @@ export default function DashboardPage() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('ALL');
-  const [activeTab, setActiveTab] = useState('tasks'); // 'tasks' | 'inactive' | 'archive' | 'categories' | 'chat' | 'stats'
+  const [activeTab, setActiveTab] = useState('tasks'); // 'tasks' | 'inactive' | 'archive' | 'categories' | 'chat' | 'stats' | 'schedule'
 
   // Состояние ИИ-строки
   const [aiPrompt, setAiPrompt] = useState('');
@@ -252,6 +254,16 @@ export default function DashboardPage() {
               <BarChart3 className="w-4 h-4" />
               <span>Statistics</span>
             </button>
+
+            <button
+              onClick={() => setActiveTab('schedule')}
+              className={`w-full flex items-center gap-2.5 text-sm font-medium py-1.5 transition cursor-pointer ${
+                activeTab === 'schedule' ? 'text-[#5B3AC9]' : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              <CalendarClock className="w-4 h-4" />
+              <span>Schedule</span>
+            </button>
           </nav>
         </div>
 
@@ -280,11 +292,21 @@ export default function DashboardPage() {
             onUpdated={fetchData}
           />
         
-        /* 3. ВЕТКА СТАТИСТИКИ (добавлена сюда) */
+        /* 3. ВЕТКА СТАТИСТИКИ */
         ) : activeTab === 'stats' ? (
           <StatsSection currentUser={user} />
 
-        /* 4. ВЕТКА ЗАДАЧ (ОСНОВНАЯ) */
+        /* 4. ВЕТКА РАСПИСАНИЯ */
+        ) : activeTab === 'schedule' ? (
+          <ScheduleSection 
+            currentUser={user} 
+            onTaskClick={(task) => {
+              setEditingTask(task);
+              setModalOpen(true);
+            }} 
+          />
+
+        /* 5. ВЕТКА ЗАДАЧ (ОСНОВНАЯ) */
         ) : (
           <>
             {/* Верхняя панель управления */}

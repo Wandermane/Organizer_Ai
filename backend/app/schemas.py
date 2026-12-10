@@ -225,3 +225,10 @@ class UserStatsResponse(BaseModel):
     completed_last_month: int
     created_by_day: List[DailyCount]
     overdue_count: int
+
+
+# 10.12.2026, 8) Схема расписания
+class ScheduleResponse(BaseModel):
+    overdue: List[TaskResponse]
+    today: List[TaskResponse]
+    this_week: List[TaskResponse]

@@ -285,3 +285,12 @@ def read_user_stats(user_id: int, db: Session = Depends(get_db)):
     if not user:
         raise HTTPException(status_code=404, detail="Пользователь не найден")
     return crud.get_user_stats(db, user_id=user_id)
+
+
+# 10.12.2026, 8) Эндпоинт расписания
+@app.get("/schedule/", response_model=schemas.ScheduleResponse, tags=["Schedule"])
+def read_schedule(user_id: int, db: Session = Depends(get_db)):
+    user = crud.get_user(db, user_id=user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="Пользователь не найден")
+    return crud.get_schedule(db, user_id=user_id)
