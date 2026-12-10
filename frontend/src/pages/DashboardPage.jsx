@@ -1,23 +1,25 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  Search,
-  Plus,
-  LogOut,
-  AlignJustify,
-  X,
-  Archive,
-  RotateCcw,
-  Loader2,
-  Calendar,
-  MessageSquare,
+import { 
+  Search, 
+  Plus, 
+  LogOut, 
+  AlignJustify, 
+  X, 
+  Archive, 
+  RotateCcw, 
+  Loader2, 
+  Calendar, 
+  MessageSquare, 
   Tag,
+  BarChart3 // <-- Перенес сюда, чтобы не дублировать импорты
 } from 'lucide-react';
 import { api, authStorage } from '../api/client';
 import TaskCard from '../components/TaskCard';
 import TaskModal from '../components/TaskModal';
 import ChatSection from '../components/ChatSection';
 import CategoriesSection from '../components/CategoriesSection';
+import StatsSection from '../components/StatsSection'; // <-- Импорт статистики
 
 const COLUMNS = [
   { id: 'Запланирована', title: 'New' },
@@ -37,7 +39,7 @@ export default function DashboardPage() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('ALL');
-  const [activeTab, setActiveTab] = useState('tasks'); // 'tasks' | 'inactive' | 'archive' | 'categories' | 'chat'
+  const [activeTab, setActiveTab] = useState('tasks'); // 'tasks' | 'inactive' | 'archive' | 'categories' | 'chat' | 'stats'
 
   // Состояние ИИ-строки
   const [aiPrompt, setAiPrompt] = useState('');
@@ -240,6 +242,16 @@ export default function DashboardPage() {
               <MessageSquare className="w-4 h-4" />
               <span>Chat</span>
             </button>
+
+            <button
+              onClick={() => setActiveTab('stats')}
+              className={`w-full flex items-center gap-2.5 text-sm font-medium py-1.5 transition cursor-pointer ${
+                activeTab === 'stats' ? 'text-[#5B3AC9]' : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              <BarChart3 className="w-4 h-4" />
+              <span>Statistics</span>
+            </button>
           </nav>
         </div>
 
@@ -255,8 +267,11 @@ export default function DashboardPage() {
 
       {/* Основная область */}
       <main className="flex-1 p-6 md:p-8 overflow-x-auto">
+        {/* 1. ВЕТКА ЧАТА */}
         {activeTab === 'chat' ? (
           <ChatSection currentUser={user} />
+        
+        /* 2. ВЕТКА КАТЕГОРИЙ */
         ) : activeTab === 'categories' ? (
           <CategoriesSection
             currentUser={user}
@@ -264,6 +279,12 @@ export default function DashboardPage() {
             groups={categoryGroups}
             onUpdated={fetchData}
           />
+        
+        /* 3. ВЕТКА СТАТИСТИКИ (добавлена сюда) */
+        ) : activeTab === 'stats' ? (
+          <StatsSection currentUser={user} />
+
+        /* 4. ВЕТКА ЗАДАЧ (ОСНОВНАЯ) */
         ) : (
           <>
             {/* Верхняя панель управления */}

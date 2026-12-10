@@ -1,8 +1,8 @@
 # Pydantic, проверка запросов на сервер
 # Используются для проверки входящих JSON-данных и безопасного возврата ответа (без поля password_hash)
 from pydantic import BaseModel, EmailStr, Field
-from typing import Optional, Literal
 from datetime import datetime
+from typing import Optional, Literal, List
 
 class UserBase(BaseModel):
     login: str = Field(..., max_length=100)
@@ -197,3 +197,31 @@ class CategoryResponse(CategoryBase):
 
     class Config:
         from_attributes = True
+
+
+# 10.12.2026, 7) Схема статистики
+class StatusCount(BaseModel):
+    status: str
+    count: int
+
+class PriorityCount(BaseModel):
+    priority: str
+    count: int
+
+class CategoryCount(BaseModel):
+    name: str
+    count: int
+
+class DailyCount(BaseModel):
+    date: str
+    count: int
+
+class UserStatsResponse(BaseModel):
+    total_tasks: int
+    by_status: List[StatusCount]
+    by_priority: List[PriorityCount]
+    by_category: List[CategoryCount]
+    completed_last_week: int
+    completed_last_month: int
+    created_by_day: List[DailyCount]
+    overdue_count: int

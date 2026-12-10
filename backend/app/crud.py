@@ -17,9 +17,11 @@ def get_user(db: Session, user_id: int):
 
 
 def get_user_by_email_or_login(db: Session, email: str, login: str):
-    return db.query(models.User).filter(
-        (models.User.email == email) | (models.User.login == login)
-    ).first()
+    return (
+        db.query(models.User)
+        .filter((models.User.email == email) | (models.User.login == login))
+        .first()
+    )
 
 
 def get_users(db: Session, skip: int = 0, limit: int = 100):
@@ -73,7 +75,11 @@ def delete_user(db: Session, user_id: int):
 # 9.12.2026, 1) создание задач и категорий
 # --- CRUD Групп категорий и Категорий (с привязкой к пользователю) ---
 def get_category_groups(db: Session, user_id: int):
-    return db.query(models.CategoryGroup).filter(models.CategoryGroup.user_id == user_id).all()
+    return (
+        db.query(models.CategoryGroup)
+        .filter(models.CategoryGroup.user_id == user_id)
+        .all()
+    )
 
 
 def create_category_group(db: Session, group: schemas.CategoryGroupCreate):
@@ -85,9 +91,11 @@ def create_category_group(db: Session, group: schemas.CategoryGroupCreate):
 
 
 def delete_category_group(db: Session, group_id: int):
-    db_group = db.query(models.CategoryGroup).filter(
-        models.CategoryGroup.category_group_id == group_id
-    ).first()
+    db_group = (
+        db.query(models.CategoryGroup)
+        .filter(models.CategoryGroup.category_group_id == group_id)
+        .first()
+    )
     if not db_group:
         return False
     db.delete(db_group)
@@ -118,9 +126,11 @@ def create_category(db: Session, category: schemas.CategoryCreate):
 
 
 def delete_category(db: Session, category_id: int):
-    db_cat = db.query(models.Category).filter(
-        models.Category.category_id == category_id
-    ).first()
+    db_cat = (
+        db.query(models.Category)
+        .filter(models.Category.category_id == category_id)
+        .first()
+    )
     if not db_cat:
         return False
     db.delete(db_cat)
@@ -257,7 +267,9 @@ def get_or_create_category(
     return new_category
 
 
-def create_task_from_ai(db: Session, user_id: int, parsed: schemas.ParsedTaskAI) -> models.Task:
+def create_task_from_ai(
+    db: Session, user_id: int, parsed: schemas.ParsedTaskAI
+) -> models.Task:
     category = get_or_create_category(
         db, user_id, parsed.category_name, parsed.category_group_name
     )
@@ -370,7 +382,123 @@ def create_chat_message(db: Session, chat_id: int, message: schemas.MessageCreat
 # 9.12.2026, 5) JWT-авторизация
 # Поиск пользователя для входа
 def authenticate_user(db: Session, login_or_email: str):
-    return db.query(models.User).filter(
-        (models.User.login == login_or_email)
-        | (models.User.email == login_or_email)
-    ).first()
+    return (
+        db.query(models.User)
+        .filter(
+            (models.User.login == login_or_email)
+            | (models.User.email == login_or_email)
+        )
+        .first()
+    )
+
+
+# 10.12.2026, 7) Статистика задач пользователя для дашборда
+from sqlalchemy import func
+from datetime import datetime, timedelta, timezone
+
+
+def get_user_stats(db: Session, user_id: int) -> dict:
+    now = datetime.now(timezone.utc)
+    week_ago = now - timedelta(days=7)
+    month_ago = now - timedelta(days=30)
+
+    # 1. Всего задач пользователя
+    total_tasks = (
+        db.query(func.count(models.Task.task_id))
+        .filter(models.Task.user_id == user_id)
+        .scalar()
+        or 0
+    )
+
+    # 2. По статусам
+    by_status_rows = (
+        db.query(models.Task.status, func.count(models.Task.task_id))
+        .filter(models.Task.user_id == user_id)
+        .group_by(models.Task.status)
+        .all()
+    )
+    by_status = [{"status": status, "count": count} for status, count in by_status_rows]
+
+    # 3. По приоритетам
+    by_priority_rows = (
+        db.query(models.Task.priority, func.count(models.Task.task_id))
+        .filter(models.Task.user_id == user_id)
+        .group_by(models.Task.priority)
+        .all()
+    )
+    by_priority = [
+        {"priority": priority, "count": count} for priority, count in by_priority_rows
+    ]
+
+    # 4. По категориям
+    by_category_rows = (
+        db.query(models.Category.name, func.count(models.Task.task_id))
+        .join(models.Task, models.Task.category_id == models.Category.category_id)
+        .filter(models.Task.user_id == user_id)
+        .group_by(models.Category.name)
+        .all()
+    )
+    by_category = [{"name": name, "count": count} for name, count in by_category_rows]
+
+    # 5. Завершено за последнюю неделю и месяц
+    completed_last_week = (
+        db.query(func.count(models.TaskHistory.history_id))
+        .filter(
+            models.TaskHistory.user_id == user_id,
+            models.TaskHistory.added_at >= week_ago,
+        )
+        .scalar()
+        or 0
+    )
+    completed_last_month = (
+        db.query(func.count(models.TaskHistory.history_id))
+        .filter(
+            models.TaskHistory.user_id == user_id,
+            models.TaskHistory.added_at >= month_ago,
+        )
+        .scalar()
+        or 0
+    )
+
+    # 6. Задачи, созданные по дням за последние 14 дней (для линейного графика)
+    fourteen_days_ago = now - timedelta(days=14)
+    created_by_day_rows = (
+        db.query(
+            func.date(models.Task.created_at).label("day"),
+            func.count(models.Task.task_id),
+        )
+        .filter(
+            models.Task.user_id == user_id,
+            models.Task.created_at >= fourteen_days_ago,
+        )
+        .group_by(func.date(models.Task.created_at))
+        .order_by(func.date(models.Task.created_at))
+        .all()
+    )
+    created_by_day = [
+        {"date": str(day), "count": count} for day, count in created_by_day_rows
+    ]
+
+    # 7. Просроченные задачи
+    overdue_count = (
+        db.query(func.count(models.Task.task_id))
+        .filter(
+            models.Task.user_id == user_id,
+            models.Task.ended_at.isnot(None),
+            models.Task.ended_at < now,
+            models.Task.status.notin_(["Завершена", "Отменена"]),
+        )
+        .scalar()
+        or 0
+    )
+
+    return {
+        "total_tasks": total_tasks,
+        "by_status": by_status,
+        "by_priority": by_priority,
+        "by_category": by_category,
+        "completed_last_week": completed_last_week,
+        "completed_last_month": completed_last_month,
+        "created_by_day": created_by_day,
+        "overdue_count": overdue_count,
+    }

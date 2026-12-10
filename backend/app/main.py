@@ -276,3 +276,12 @@ def login_json(credentials: schemas.LoginRequest, db: Session = Depends(get_db))
 @app.get("/auth/me", response_model=schemas.UserResponse, tags=["Auth"])
 def read_users_me(current_user: models.User = Depends(auth.get_current_user)):
     return current_user
+
+
+# 10.12.2026, 7) Статистика задач пользователя
+@app.get("/stats/", response_model=schemas.UserStatsResponse, tags=["Stats"])
+def read_user_stats(user_id: int, db: Session = Depends(get_db)):
+    user = crud.get_user(db, user_id=user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="Пользователь не найден")
+    return crud.get_user_stats(db, user_id=user_id)
