@@ -1,8 +1,5 @@
-/* frontend/src/index.css */
-@import "tailwindcss";
+@import 'tailwindcss';
 
-body {
-  margin: 0;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  background-color: #EBEDF0;
+@theme {
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
 }

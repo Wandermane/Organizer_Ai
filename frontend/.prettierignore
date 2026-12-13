@@ -1,0 +1,14 @@
+# Зависимости и сборки
+node_modules/
+dist/
+build/
+coverage/
+
+# Логи и системные файлы
+*.log
+.DS_Store
+
+# Lock-файлы менеджеров пакетов
+package-lock.json
+pnpm-lock.yaml
+yarn.lock

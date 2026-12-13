@@ -1,6 +1,3 @@
-// Настройка Axion и запросы к FastAPI
-// файл связывает интерфейс сбэкендом и сохраняет данные вошедшего пользователя в localStorage 
-// (чтобы user_id подставлялся автоматически)
 import axios from 'axios';
 
 export const api = axios.create({
